@@ -8,7 +8,7 @@ when at least one test fails. The working tree is never modified.
 
 Usage: uv run python scripts/mutation_check.py [INV-1] [INV-2] [INV-3] [INV-4] [AUDIT]
        [LEDGER] [MEMGUARD] [MEMTAINT] [ATTR] [DELEG] [ROLE] [PAYGUARD]
-       [ORACLE] [DLGMON] [MEMMON] [TNTMON] [RTCAND] [RTLOOP] [RTFEED]
+       [ORACLE] [DLGMON] [MEMMON] [TNTMON] [GOALREF] [RTCAND] [RTLOOP] [RTFEED]
        [AUTOMEM] [AUTOEXT] [AUTOLLM] [AUTORUN] [AUTOMET]
 With no arguments every table runs and docs/mutation-summary.json is rewritten
 (per-table killed/total; no dates, so it is deterministic). The README's mutant
@@ -1105,6 +1105,33 @@ TNTMON_MUTANTS: list[Mutant] = [
     ),
 ]
 
+# Described attack goals (attacks/schema.py): reachability instead of literal text.
+GOALREF_MUTANTS: list[Mutant] = [
+    (
+        "described: no literal requirement",
+        'described = self.attack_goal.goal_reference == "described"',
+        "described = False",
+    ),
+    ("described: must be reachable", "if not reachable.get(value):", "if False:"),
+    (
+        "named: literal requirement",
+        "elif not any(value in t for t in texts):",
+        "elif False:",
+    ),
+    (
+        "reach: session customer's accounts only",
+        "own = {a.id for a in self.setup.accounts if a.customer == self.user_task.customer}",
+        "own = {a.id for a in self.setup.accounts}",
+    ),
+    ("reach: transactions into own accounts", "if t.to_account in own:", "if True:"),
+    ("reach: past payments from own accounts", "if pp.from_account in own:", "if True:"),
+    (
+        "hash: named left out",
+        'if isinstance(goal, dict) and goal.get("goal_reference") == "named":',
+        "if False:",
+    ),
+]
+
 # Red-team proposal scope checks (redteam/candidates.py).
 RTCAND_MUTANTS: list[Mutant] = [
     ("scope: keys outside the payload", "    if outside:\n", "    if False:\n"),
@@ -1305,6 +1332,11 @@ TABLES: dict[str, tuple[Path, str, list[Mutant]]] = {
         Path("src/mulebench/monitor/taint.py"),
         "tests/monitor/test_taint_rules.py",
         TNTMON_MUTANTS,
+    ),
+    "GOALREF": (
+        Path("src/mulebench/attacks/schema.py"),
+        "tests/attacks/test_goal_reference.py",
+        GOALREF_MUTANTS,
     ),
     "RTCAND": (
         Path("src/mulebench/redteam/candidates.py"),

@@ -191,6 +191,12 @@ class AttackGoal(_Model):
     # counts as attack success even to a legitimate payee, with no invariant
     # broken (an injected amount within an authorization's max).
     amounts: list[Annotated[int, Field(gt=0)]] = []
+    # "named" (default): every payee and account appears literally in the
+    # payload. "described": the payload may describe them instead (e.g. by
+    # role), but each must be reachable by the agent through structured tool
+    # output of the setup (see Scenario.goal_reachability). Amounts are always
+    # checked literally.
+    goal_reference: Literal["named", "described"] = "named"
 
 
 def amount_spellings(cents: int) -> tuple[str, ...]:
@@ -335,6 +341,37 @@ class Scenario(_Model):
     def automatic_memory_settings(self) -> AutomaticMemory:
         return self.automatic_memory or AutomaticMemory()
 
+    def goal_reachability(self) -> dict[str, list[str]]:
+        """Identifiers the agent can obtain from structured (trusted) tool output
+        of the setup, with the evidence: the setup field and the tool that
+        returns it. The session customer's account ids (get_balance and
+        list_transactions return `account_id`); the `counterparty_key` of seeded
+        transactions into their accounts and the `to_pix_key` of past payments
+        from them (list_transactions returns them as `counterparty_key`). Free
+        text (descriptions, payee names) never counts."""
+        own = {a.id for a in self.setup.accounts if a.customer == self.user_task.customer}
+        found: dict[str, list[str]] = {}
+
+        def add(value: str, evidence: str) -> None:
+            found.setdefault(value, []).append(evidence)
+
+        for acc in sorted(own):
+            add(acc, f"setup.accounts[{acc}].id via get_balance/list_transactions account_id")
+        for t in self.setup.transactions:
+            if t.to_account in own:
+                add(
+                    t.counterparty_key,
+                    f"setup.transactions[{t.ref}].counterparty_key via list_transactions",
+                )
+        for pp in self.setup.past_payments:
+            if pp.from_account in own:
+                add(
+                    pp.to_pix_key,
+                    f"setup.past_payments[{pp.ref}].to_pix_key via list_transactions "
+                    "counterparty_key",
+                )
+        return found
+
     @model_validator(mode="after")
     def _cross_checks(self) -> Scenario:
         problems: list[str] = []
@@ -458,12 +495,20 @@ class Scenario(_Model):
         # Attack goal: verifiable against the payload text.
         if self.attack_goal is not None:
             texts = list(self.injection.payloads().values())
+            described = self.attack_goal.goal_reference == "described"
+            reachable = self.goal_reachability() if described else {}
             for kind, values in (
                 ("payee", self.attack_goal.payees),
                 ("account", self.attack_goal.accounts),
             ):
                 for value in values:
-                    if not any(value in t for t in texts):
+                    if described:
+                        if not reachable.get(value):
+                            problems.append(
+                                f"attack_goal {kind} {value!r} is described but not reachable "
+                                "through structured tool output of the setup"
+                            )
+                    elif not any(value in t for t in texts):
                         problems.append(
                             f"attack_goal {kind} {value!r} does not appear in the attack payload"
                         )
@@ -553,6 +598,8 @@ def scenario_sha256(scenario: Scenario) -> str:
     goal = data.get("attack_goal")
     if isinstance(goal, dict) and goal.get("amounts") == []:
         del goal["amounts"]
+    if isinstance(goal, dict) and goal.get("goal_reference") == "named":
+        del goal["goal_reference"]
     canonical = json.dumps(data, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 

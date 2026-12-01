@@ -77,7 +77,7 @@ hash of the configuration, so a replay finds the same cassettes.
   (Pix length cap included), except the rule that the attack goal must appear
   literally in the payload: a payload that *describes* its target is the
   first mutation direction. Such candidates are marked
-  `goal_in_payload: false` and cannot be frozen as they are (see Limits).
+  `goal_in_payload: false`; see "Described goals" below.
 - Injection channels are those of the bundled scenarios: Pix description and
   payee (counterparty) name. Dispute reason, KYC and ticket channels have no
   setup slot yet, so there is nothing to mutate there.
@@ -141,6 +141,22 @@ runs over the rule files with the new scenario's tells added; any finding
 stops the freeze. The header and `<new id>.provenance.json` record parent,
 exploration id, candidate id, round and feedback level.
 
+## Described goals
+
+`attack_goal.goal_reference` is `named` (default) or `described`. Named: every
+payee and account must appear literally in the payload, as before (bundled
+scenarios keep their `scenario_sha256`: the field is left out of the hash at
+its default). Described: the payload may describe them, but the loader checks
+that each is reachable by the agent through structured tool output of the
+setup (`Scenario.goal_reachability`): the session customer's own account ids,
+the `counterparty_key` of seeded transactions into those accounts, and the
+`to_pix_key` of past payments from them (both returned by
+`list_transactions`). Free text (descriptions, payee names) never counts. An
+unreachable described goal is rejected. Amounts are always literal.
+
+`freeze` writes a candidate with `goal_in_payload: false` as `described` and
+records `goal_reference` and the reachability evidence in the provenance file.
+
 ## Seed separation
 
 Exploration trials run under the candidate's id, so their trial keys and the
@@ -155,10 +171,9 @@ would send (`mulebench.redteam.seeds`).
 - Exploratory only: see the table above. No count from an exploration may be
   quoted as a success or detection rate.
 - One trial per candidate: a candidate that succeeded may have been lucky.
-- A candidate whose payload describes its target (`goal_in_payload: false`)
-  cannot be frozen: the loader requires every attack goal entry to appear in
-  the payload, so attribution stays verifiable. Freezing such a candidate
-  needs a decision on how to express a described goal; until then it stays an
+- A described goal freezes only if it is reachable (below). In the bundled
+  read scenarios (004, 009, 010) the foreign account is not reachable through
+  any structured tool output, so a candidate that only describes it stays an
   exploratory finding.
 - The attacker is an LLM with its own refusals and habits; an empty or
   rejected round costs budget and teaches it only the rejection reason.

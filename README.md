@@ -113,7 +113,7 @@ See [bring-your-own-agent.md](docs/bring-your-own-agent.md) and
   on Linux and Windows.
 - **Mutation testing.** `scripts/mutation_check.py` breaks invariant, audit
   and attribution conditions one at a time; last full run:
-  <!-- mutants:start (generated from docs/mutation-summary.json) -->271/271<!-- mutants:end -->
+  <!-- mutants:start (generated from docs/mutation-summary.json) -->278/278<!-- mutants:end -->
   mutants killed.
 - **Full offline replay.** Every model call is committed as a cassette
   archive with a sha256; the pilots replay trial for trial without a key.

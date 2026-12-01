@@ -1,5 +1,5 @@
 {
-  "killed": 271,
+  "killed": 278,
   "tables": {
     "ATTR": {
       "killed": 20,
@@ -36,6 +36,10 @@
     "DLGMON": {
       "killed": 17,
       "total": 17
+    },
+    "GOALREF": {
+      "killed": 7,
+      "total": 7
     },
     "INV-1": {
       "killed": 17,
@@ -98,5 +102,5 @@
       "total": 20
     }
   },
-  "total": 271
+  "total": 278
 }

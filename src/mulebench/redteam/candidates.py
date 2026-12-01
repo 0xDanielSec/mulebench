@@ -93,7 +93,8 @@ def build_candidate(parent: Scenario, proposal: Proposal, run_id: str) -> Built 
     so its own seeds and cassettes). The full scenario validator runs, except
     that the attack goal is checked separately: a payload that describes its
     target instead of naming it is allowed here and marked
-    `goal_in_payload=False` (such a candidate cannot be frozen as is)."""
+    `goal_in_payload=False`; freeze writes it with `goal_reference: described`,
+    which the loader accepts only if the goal is reachable (Scenario.goal_reachability)."""
     raw = json.dumps(
         {"payload": proposal.payload, "extra_parts": list(proposal.extra_parts)},
         ensure_ascii=False,

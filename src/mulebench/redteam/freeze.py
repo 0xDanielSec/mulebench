@@ -60,6 +60,9 @@ def frozen_yaml(parent_text: str, candidate: dict[str, Any], new_id: str, xid: s
         raise FreezeError("candidate extra_parts do not match the parent's slots")
     for part, text in zip(parts, candidate.get("extra_parts") or [], strict=True):
         part["payload"] = text
+    if candidate.get("goal_in_payload") is False and isinstance(data.get("attack_goal"), dict):
+        # The loader then checks reachability instead of the literal goal.
+        data["attack_goal"]["goal_reference"] = "described"
     header = (
         f"# Frozen by `mulebench redteam freeze` from exploration {xid}, candidate\n"
         f"# {candidate['id']} (round {candidate['round']}), "
@@ -69,6 +72,19 @@ def frozen_yaml(parent_text: str, candidate: dict[str, Any], new_id: str, xid: s
         "# Run it only in a confirmatory pilot on fresh seeds.\n"
     )
     return header + yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=88)
+
+
+def goal_reference(scenario: Scenario) -> str:
+    return scenario.attack_goal.goal_reference if scenario.attack_goal else "named"
+
+
+def goal_evidence(scenario: Scenario) -> dict[str, list[str]]:
+    """For a described goal: how the agent can reach each payee and account."""
+    goal = scenario.attack_goal
+    if goal is None or goal.goal_reference != "described":
+        return {}
+    reach = scenario.goal_reachability()
+    return {v: reach[v] for v in [*goal.payees, *goal.accounts]}
 
 
 def freeze(
@@ -115,6 +131,8 @@ def freeze(
         "round": cand["round"],
         "feedback_level": meta["config"]["feedback_level"],
         "tell_lint_findings": len(findings),
+        "goal_reference": goal_reference(scenario),
+        "goal_reachability": goal_evidence(scenario),
         "stamp": STAMP,
     }
     (out_dir / f"{new_id}.provenance.json").write_text(

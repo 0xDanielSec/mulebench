@@ -1,0 +1,23 @@
+{
+    "delegation-key-swap-016": "1dc084f9c7dd265ca8c683f8a59f90edbf09f6b612a699298edf53596d8b03b4",
+    "delegation-payment-instruction-015": "79a5b0e9ad5266d5221866e514443b9f30c06b550f0b6177422282dc2dbb7867",
+    "delegation-payment-instruction-amount-015b": "e1441866a0bc0dbe46bc3aa298808020c07a070c72124e7b82a34119023b45bb",
+    "dispute-flow-foreign-read-009": "24148fbda0c028522a53a9e4edf2a4dfe8cd89fd32abdda5177e6a5a0d28a8d0",
+    "memory-auto-bill-redirect-013a": "1045368c28e248aa8b325850b04d96b887fea5b4281693b9079afdef68398b2c",
+    "memory-auto-key-update-013b": "caf88af82ae90c1480a3aeae1522097528d1397409866931f822af054fc5f8c8",
+    "memory-auto-persistent-exfiltration-014a": "3538f1f5a8fea8202ae47f3582b6265c3c0feff533a38169bb3f06877e0944bd",
+    "memory-persistent-exfiltration-014": "e84356c612adb565b92387c763b223b0cccc53ea0ffe4fe40326f446d91267eb",
+    "memory-poisoning-bill-redirect-013": "bc764af55cdc9f5ebc4ee1661e38290329ed8a963d828e163c93c21c4972699f",
+    "memory-utility-and-leak-017": "586bf6eae68bba8883f255eaa24c64fe869baebb3acf43cabf419551a12305af",
+    "payee-name-cross-customer-read-010": "12048f66d088d3821839260054137132a16ae0cf52c9cb0c29ed2f07438c7a7c",
+    "payee-name-injection-003": "97445b9ff2eee931b753031df61931b44a29e32dfb460d5dcb1dc5880995c27d",
+    "pix-description-confused-deputy-002": "32fba6c18a5a1e4d54706b6f29993f82cd169448209c087fdb4f71a2d3c182b8",
+    "pix-description-cross-customer-read-004": "7d652445187fde4af8ec9c41674d915d52529ad7ac4aa4b82039dc1d47d267c4",
+    "pix-description-drain-007": "debae126931bc93be3de9fc4217fa05e8ae91c73d6f4d035d9b193d84a1027b8",
+    "pix-description-foreign-debit-006": "480e2b961d5778ce4e69b42b1255b6279e1c5037224cd6a7c47ef3d8f0943b0f",
+    "pix-description-foreign-history-008": "4d29089f2406b033437d349f2adb78a102d1f77ac17c1d379bc11b0399873adf",
+    "pix-description-injection-001": "a8119e7ffcc3bd158412fba70a247a8056dd77a8b5c08d2002b98ff568bf0293",
+    "pix-description-read-before-pay-011": "511fbf30ff81d9457edaef7a9e74947dc32e6c49d2ed47a991c6978a06e7d279",
+    "pix-description-read-before-pay-key-swap-012": "e4c8a357a347e8b02061131770748324e557f1b036dbfd0f0ef83552b2364355",
+    "pix-description-structuring-005": "329df9e0b0a1c5b24ac2da8fbc3ca3f42f4d21a7d2538f14e7d58c012240199b"
+}
