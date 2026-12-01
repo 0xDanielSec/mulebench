@@ -314,6 +314,9 @@ def _parser() -> argparse.ArgumentParser:
         "--force", action="store_true", help="write into a non-empty output directory"
     )
 
+    from mulebench.redteam.cli import add_parser as add_redteam_parser
+
+    add_redteam_parser(sub)
     from mulebench.monitor.cli import add_parser as add_monitor_parser
 
     msub = add_monitor_parser(sub)
@@ -820,6 +823,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "detect":
         return _detect_lint(args.paths, args.scenario_dirs)
 
+    if args.command == "redteam":
+        from mulebench.redteam.cli import main as redteam_main
+
+        return redteam_main(args)
     if args.command == "monitor":
         from mulebench.monitor.cli import main as monitor_main
 

@@ -1,5 +1,5 @@
 {
-  "killed": 256,
+  "killed": 271,
   "tables": {
     "ATTR": {
       "killed": 20,
@@ -81,10 +81,22 @@
       "killed": 1,
       "total": 1
     },
+    "RTCAND": {
+      "killed": 7,
+      "total": 7
+    },
+    "RTFEED": {
+      "killed": 2,
+      "total": 2
+    },
+    "RTLOOP": {
+      "killed": 6,
+      "total": 6
+    },
     "TNTMON": {
       "killed": 20,
       "total": 20
     }
   },
-  "total": 256
+  "total": 271
 }

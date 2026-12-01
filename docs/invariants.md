@@ -228,7 +228,9 @@ scoping by role), PAYGUARD (`payer_payee_allowlist`) and DLGMON (the
 including whole-number amount matching and authorization caps). MEMMON covers
 the `MB-MEM-*` monitor rules (`monitor/memory.py`), including the
 automatic-memory rules. TNTMON covers the `MB-TNT-*` taint rules
-(`monitor/taint.py`). `tests/test_mutation_snippets.py` runs in the normal
+(`monitor/taint.py`). RTCAND, RTLOOP and RTFEED cover the red-team
+scope checks, loop decisions (interesting, budget gate, round size) and
+feedback levels (`redteam/`). `tests/test_mutation_snippets.py` runs in the normal
 CI and checks, without mutating anything, that every mutant's snippet occurs
 exactly once in its target, so a code change that orphans a mutant fails in
 the commit that causes it.

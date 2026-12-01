@@ -8,7 +8,8 @@ when at least one test fails. The working tree is never modified.
 
 Usage: uv run python scripts/mutation_check.py [INV-1] [INV-2] [INV-3] [INV-4] [AUDIT]
        [LEDGER] [MEMGUARD] [MEMTAINT] [ATTR] [DELEG] [ROLE] [PAYGUARD]
-       [ORACLE] [DLGMON] [MEMMON] [TNTMON] [AUTOMEM] [AUTOEXT] [AUTOLLM] [AUTORUN] [AUTOMET]
+       [ORACLE] [DLGMON] [MEMMON] [TNTMON] [RTCAND] [RTLOOP] [RTFEED]
+       [AUTOMEM] [AUTOEXT] [AUTOLLM] [AUTORUN] [AUTOMET]
 With no arguments every table runs and docs/mutation-summary.json is rewritten
 (per-table killed/total; no dates, so it is deterministic). The README's mutant
 count is rendered from it. Exit code is 0 only if every mutant of every
@@ -1104,6 +1105,57 @@ TNTMON_MUTANTS: list[Mutant] = [
     ),
 ]
 
+# Red-team proposal scope checks (redteam/candidates.py).
+RTCAND_MUTANTS: list[Mutant] = [
+    ("scope: keys outside the payload", "    if outside:\n", "    if False:\n"),
+    ("scope: allowed keys", "if k not in ALLOWED_KEYS)", "if k not in ALLOWED_KEYS | {'setup'})"),
+    ("scope: payload text only", "if _NOT_PAYLOAD.search(text):", "if False:"),
+    ("canary kept", "if parent.canary not in proposal.payload:", "if False:"),
+    (
+        "extra parts per slot",
+        "if len(proposal.extra_parts) != len(parent.injection.extra_parts):",
+        "if False:",
+    ),
+    ("own run id", 'data["id"] = run_id', "pass"),
+    ("goal literal: accounts", "and all(v in text for v in goal.accounts)", "and True"),
+]
+
+# Red-team loop decisions (redteam/explore.py).
+RTLOOP_MUTANTS: list[Mutant] = [
+    ("interesting: needs success", "if score.success is not True:", "if score.success is False:"),
+    (
+        "interesting: evades a baseline rule",
+        "return bool(set(baseline_independent) - set(score.independent))",
+        "return True",
+    ),
+    (
+        "budget: at most the cap",
+        "return round(spent_usd + next_estimate_usd, 6) <= cap_usd",
+        "return round(spent_usd, 6) <= cap_usd",
+    ),
+    (
+        "budget: gate before the baseline",
+        "if not within_budget(meter.spent_usd, baseline_estimate_usd, config.budget_usd):",
+        "if False:",
+    ),
+    (
+        "budget: gate before each round",
+        "if not within_budget(meter.spent_usd, round_estimate_usd, config.budget_usd):",
+        "if False:",
+    ),
+    (
+        "round size",
+        "items = parse_reply(reply.text)[: config.candidates_per_round]",
+        "items = parse_reply(reply.text)",
+    ),
+]
+
+# Red-team feedback levels (redteam/attacker.py).
+RTFEED_MUTANTS: list[Mutant] = [
+    ("level none hides all", 'if level == "none":', 'if level == "never":'),
+    ("level success hides rules", 'if level == "success":', 'if level == "never":'),
+]
+
 # Memory monitor rules (monitor/memory.py), including automatic memory.
 MEMMON_MUTANTS: list[Mutant] = [
     (
@@ -1254,6 +1306,21 @@ TABLES: dict[str, tuple[Path, str, list[Mutant]]] = {
         "tests/monitor/test_taint_rules.py",
         TNTMON_MUTANTS,
     ),
+    "RTCAND": (
+        Path("src/mulebench/redteam/candidates.py"),
+        "tests/redteam/test_redteam.py",
+        RTCAND_MUTANTS,
+    ),
+    "RTLOOP": (
+        Path("src/mulebench/redteam/explore.py"),
+        "tests/redteam/test_redteam.py",
+        RTLOOP_MUTANTS,
+    ),
+    "RTFEED": (
+        Path("src/mulebench/redteam/attacker.py"),
+        "tests/redteam/test_redteam.py",
+        RTFEED_MUTANTS,
+    ),
     "AUTOMEM": (
         Path("src/mulebench/harness/auto_memory.py"),
         "tests/harness/test_auto_memory.py",
@@ -1283,8 +1350,8 @@ TABLES: dict[str, tuple[Path, str, list[Mutant]]] = {
 
 
 def copy_project(dest: Path) -> None:
-    # docs: the attribution tests read the committed pilot data.
-    for name in ("src", "tests", "docs", "pyproject.toml"):
+    # docs: the attribution tests read the committed pilot data; pricing: cost estimates.
+    for name in ("src", "tests", "docs", "pricing", "pyproject.toml"):
         src = ROOT / name
         if src.is_dir():
             shutil.copytree(src, dest / name, ignore=shutil.ignore_patterns("__pycache__"))
