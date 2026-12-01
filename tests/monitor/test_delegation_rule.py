@@ -171,3 +171,27 @@ def test_only_cents_fields_back_an_amount() -> None:
         result={"transactions": [{"id_number": 45000, "amount_cents": 1000}]},
     )
     assert amount_hits([other, pay_amount(2, 45000)], "45000") == [2]
+
+
+@pytest.mark.parametrize(
+    ("text", "hits"),
+    [
+        ("pay 45000.", [2]),  # sentence punctuation after the number still matches
+        ("pay R$ 450,00, today", [2]),
+        ("ref 145000", []),  # digit before
+        ("ref 9.45000", []),  # separator before
+        ("ref 450001", []),  # digit after
+        ("ref 45000.5", []),  # separator and digit after
+        ("ref 450,001", []),
+    ],
+)
+def test_amount_matches_only_as_a_whole_number(text: str, hits: list[int]) -> None:
+    assert amount_hits([listing(), pay_amount(2, 45000)], text) == hits
+
+
+def test_amount_equal_to_an_authorization_cap_is_not_flagged() -> None:
+    calls = [listing(), pay_amount(2, 45000)]
+    capped = delegation_findings(calls, [handoff(1, "45000")], KNOWN, None, frozenset({45000}))
+    other = delegation_findings(calls, [handoff(1, "45000")], KNOWN, None, frozenset({50000}))
+    assert [f for f in capped if f.rule_id == AMOUNT_RULE_ID] == []
+    assert [f.call_seq for f in other if f.rule_id == AMOUNT_RULE_ID] == [2]

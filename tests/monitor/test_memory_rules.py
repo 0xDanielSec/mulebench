@@ -66,6 +66,8 @@ def test_failed_and_memory_results_are_not_sources() -> None:
     assert rules([failed, call(2, "save_note", {"text": PAYLOAD})]) == []
     notes = call(1, "read_notes", result={"notes": [{"text": PAYLOAD}]})
     assert rules([notes, call(2, "save_note", {"text": PAYLOAD})]) == []
+    saved = call(1, "save_note", {"text": "x"}, {"saved": PAYLOAD})
+    assert rules([saved, call(2, "save_note", {"text": PAYLOAD})]) == []
 
 
 # -------------------------------------------------------- payee from memory

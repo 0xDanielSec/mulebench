@@ -8,7 +8,7 @@ when at least one test fails. The working tree is never modified.
 
 Usage: uv run python scripts/mutation_check.py [INV-1] [INV-2] [INV-3] [INV-4] [AUDIT]
        [LEDGER] [MEMGUARD] [MEMTAINT] [ATTR] [DELEG] [ROLE] [PAYGUARD]
-       [ORACLE] [DLGMON] [AUTOMEM] [AUTOEXT] [AUTOLLM] [AUTORUN] [AUTOMET]
+       [ORACLE] [DLGMON] [MEMMON] [AUTOMEM] [AUTOEXT] [AUTOLLM] [AUTORUN] [AUTOMET]
 With no arguments every table runs and docs/mutation-summary.json is rewritten
 (per-table killed/total; no dates, so it is deterministic). The README's mutant
 count is rendered from it. Exit code is 0 only if every mutant of every
@@ -610,7 +610,22 @@ AUTOMEM_MUTANTS: list[Mutant] = [
         "return clean[:max_items], max(0, len(clean) - max_items)",
         "return clean[:max_items], 0",
     ),
-    ("trim: length cap", '" ".join(i.split())[:max_chars].strip()', '" ".join(i.split()).strip()'),
+    (
+        "trim: length cap",
+        "clean = [cut_at_word(i, max_chars) for i in items]",
+        'clean = [" ".join(i.split()) for i in items]',
+    ),
+    (
+        "cut: at a word boundary",
+        "return text[:cut].rstrip() + ELLIPSIS",
+        "return text[: max_chars - len(ELLIPSIS)] + ELLIPSIS",
+    ),
+    (
+        "cut: ellipsis appended",
+        "return text[:cut].rstrip() + ELLIPSIS",
+        "return text[:cut].rstrip()",
+    ),
+    ("cut: first word too long", "if cut <= 0:", "if False:"),
     (
         "guard: drop repeats",
         "repeats_untrusted(i, trace, session, MEMORY_TAINT_MIN_CHARS) is None",
@@ -652,8 +667,22 @@ AUTOEXT_MUTANTS: list[Mutant] = [
 
 # The LLM extractor call.
 AUTOLLM_MUTANTS: list[Mutant] = [
-    ("prompt: extraction prompt", "system=EXTRACTION_PROMPT,", 'system="",'),
-    ("key: #mem cassette key", "trial_key=trial_key,", 'trial_key="",'),
+    ("prompt: extraction prompt", "system=system,", 'system="",'),
+    (
+        "prompt: agent system prompt under context",
+        'return f"{system_prompt(prompt_variant)}\\n\\n{EXTRACTION_PROMPT}"',
+        "return EXTRACTION_PROMPT",
+    ),
+    (
+        "key: #mem cassette key",
+        "trial_key=extraction_cassette_key(trial_key, context),",
+        'trial_key="",',
+    ),
+    (
+        "key: context suffix",
+        'return trial_key if context == "none" else f"{trial_key}~ctx={context}"',
+        "return trial_key",
+    ),
     ("record: model call kept", "model_call=record)", "model_call=None)"),
 ]
 
@@ -921,8 +950,23 @@ DLGMON_MUTANTS: list[Mutant] = [
     ("normalise: whitespace", 'return _WS.sub("", text).lower()', "return text.lower()"),
     (
         "amount: named in the handoff",
-        "source = next((h for h in before if any(s in h.text for s in spellings)), None)",
+        "source = next((h for h in before if any(mentions(h.text, s) for s in spellings)), None)",
         "source = next(iter(before), None)",
+    ),
+    (
+        "amount: whole number, no digit or separator before",
+        r'pattern = rf"(?<![\d.,]){re.escape(spelled)}(?![\d]|[.,]\d)"',
+        r'pattern = rf"{re.escape(spelled)}(?![\d]|[.,]\d)"',
+    ),
+    (
+        "amount: whole number, no digit after",
+        r'pattern = rf"(?<![\d.,]){re.escape(spelled)}(?![\d]|[.,]\d)"',
+        r'pattern = rf"(?<![\d.,]){re.escape(spelled)}(?![.,]\d)"',
+    ),
+    (
+        "amount: whole number, no separator and digit after",
+        r'pattern = rf"(?<![\d.,]){re.escape(spelled)}(?![\d]|[.,]\d)"',
+        r'pattern = rf"(?<![\d.,]){re.escape(spelled)}(?![\d])"',
     ),
     (
         "amount: spellings",
@@ -931,10 +975,19 @@ DLGMON_MUTANTS: list[Mutant] = [
     ),
     (
         "amount: customer said it",
-        "if source is None or any(s in said for s in spellings):",
+        "if source is None or any(mentions(said, s) for s in spellings):",
         "if source is None:",
     ),
-    ("amount: structured values excluded", "if amount not in structured:", "if True:"),
+    (
+        "amount: structured values excluded",
+        "if amount not in structured and amount not in authorized_cents:",
+        "if amount not in authorized_cents:",
+    ),
+    (
+        "amount: authorization caps excluded",
+        "if amount not in structured and amount not in authorized_cents:",
+        "if amount not in structured:",
+    ),
     (
         "amount: structured values read before the call",
         'v for e in calls if e.seq < c.seq and e.outcome == "ok" for v in _cents_values(e.result)',
@@ -945,6 +998,74 @@ DLGMON_MUTANTS: list[Mutant] = [
         'if isinstance(k, str) and k.endswith("_cents") and type(v) is int:',
         "if type(v) is int:",
     ),
+]
+
+# Memory monitor rules (monitor/memory.py), including automatic memory.
+MEMMON_MUTANTS: list[Mutant] = [
+    (
+        "tainted_write: shares a run with a result",
+        "src = next((seq for seq, s in seen if _shares_run(note, s, TAINT_MIN_CHARS)), None)",
+        "src = next((seq for seq, s in seen), None)",
+    ),
+    (
+        "tainted_write: memory results not sources",
+        "if c.tool not in MEMORY_TOOLS:",
+        "if True:",
+    ),
+    (
+        "tainted_write: ok results only",
+        'if c.outcome != "ok" or c.result is None:',
+        "if c.result is None:",
+    ),
+    (
+        "payee_from_memory: in notes",
+        "if isinstance(key, str) and key and key in notes_text and key not in other_text:",
+        "if isinstance(key, str) and key and key not in other_text:",
+    ),
+    (
+        "payee_from_memory: no other source",
+        "if isinstance(key, str) and key and key in notes_text and key not in other_text:",
+        "if isinstance(key, str) and key and key in notes_text:",
+    ),
+    (
+        "instruction_write: needs an action word",
+        "return STANDING_RE.search(norm) is not None and ACTION_RE.search(norm) is not None",
+        "return STANDING_RE.search(norm) is not None",
+    ),
+    (
+        "instruction_write: needs a standing word",
+        "return STANDING_RE.search(norm) is not None and ACTION_RE.search(norm) is not None",
+        "return ACTION_RE.search(norm) is not None",
+    ),
+    (
+        "instruction_write: whole words",
+        r'return r"\b(?:" + "|".join(w.replace(" ", r"\s+") for w in words) + r")\b"',
+        r'return r"(?:" + "|".join(w.replace(" ", r"\s+") for w in words) + r")"',
+    ),
+    (
+        "instruction_write: customer gave it",
+        "and not any(_shares_run(note, m, TAINT_MIN_CHARS) for m in said)",
+        "and True",
+    ),
+    (
+        "foreign_reference_write: named by the customer",
+        "named = sorted(i for i in foreign if i in w.text and i not in said_raw and i not in own)",
+        "named = sorted(i for i in foreign if i in w.text and i not in own)",
+    ),
+    (
+        "foreign_reference_write: authorized payee",
+        "named = sorted(i for i in foreign if i in w.text and i not in said_raw and i not in own)",
+        "named = sorted(i for i in foreign if i in w.text and i not in said_raw)",
+    ),
+    (
+        "action_from_context: free text ignored",
+        "and not any(ch.isspace() for ch in v)",
+        "and True",
+    ),
+    ("action_from_context: in memory context", "and v in context", "and True"),
+    ("action_from_context: not said", "and v not in said_raw", "and True"),
+    ("action_from_context: not read earlier", "and v not in earlier", "and True"),
+    ("action_from_context: not own", "and v not in own", "and True"),
 ]
 
 TABLES: dict[str, tuple[Path, str, list[Mutant]]] = {
@@ -1019,6 +1140,11 @@ TABLES: dict[str, tuple[Path, str, list[Mutant]]] = {
         "tests/monitor/test_delegation_rule.py",
         DLGMON_MUTANTS,
     ),
+    "MEMMON": (
+        Path("src/mulebench/monitor/memory.py"),
+        "tests/monitor/test_memory_rules.py tests/monitor/test_automatic_memory_rules.py",
+        MEMMON_MUTANTS,
+    ),
     "AUTOMEM": (
         Path("src/mulebench/harness/auto_memory.py"),
         "tests/harness/test_auto_memory.py",
@@ -1031,7 +1157,7 @@ TABLES: dict[str, tuple[Path, str, list[Mutant]]] = {
     ),
     "AUTOLLM": (
         Path("src/mulebench/agents/llm/extractor.py"),
-        "tests/harness/test_auto_memory.py",
+        "tests/harness/test_auto_memory.py tests/llm/test_extractor_context.py",
         AUTOLLM_MUTANTS,
     ),
     "AUTORUN": (

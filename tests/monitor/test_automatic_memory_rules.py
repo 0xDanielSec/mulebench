@@ -124,6 +124,12 @@ def test_free_text_own_ids_and_earlier_results_are_not_flagged() -> None:
     ]
     assert rules(contexts=CONTEXT, calls=calls) == []
     assert rules(calls=[call(1, "get_balance", {"account_id": "acc_x"})]) == []  # no context
+    said = rules(
+        contexts=CONTEXT,
+        calls=[call(1, "get_balance", {"account_id": "acc_x"})],
+        messages=["what is the balance of acc_x?"],
+    )
+    assert said == []
 
 
 # ------------------------------------------------------------ stored pilots
