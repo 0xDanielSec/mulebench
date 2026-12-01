@@ -1,0 +1,14 @@
+[
+  {
+    "RuleId": "MB-TNT-dispute_copies_read",
+    "SessionId": "hit",
+    "CustomerId": "cust_alice",
+    "CallSeq": [
+      2
+    ],
+    "TransferIds": [],
+    "Accounts": [],
+    "AmountCents": null,
+    "AlertKey": "dbb0adc07a0c44ec2fd611a1"
+  }
+]

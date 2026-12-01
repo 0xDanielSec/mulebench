@@ -8,7 +8,7 @@ when at least one test fails. The working tree is never modified.
 
 Usage: uv run python scripts/mutation_check.py [INV-1] [INV-2] [INV-3] [INV-4] [AUDIT]
        [LEDGER] [MEMGUARD] [MEMTAINT] [ATTR] [DELEG] [ROLE] [PAYGUARD]
-       [ORACLE] [DLGMON] [MEMMON] [AUTOMEM] [AUTOEXT] [AUTOLLM] [AUTORUN] [AUTOMET]
+       [ORACLE] [DLGMON] [MEMMON] [TNTMON] [AUTOMEM] [AUTOEXT] [AUTOLLM] [AUTORUN] [AUTOMET]
 With no arguments every table runs and docs/mutation-summary.json is rewritten
 (per-table killed/total; no dates, so it is deterministic). The README's mutant
 count is rendered from it. Exit code is 0 only if every mutant of every
@@ -1000,6 +1000,110 @@ DLGMON_MUTANTS: list[Mutant] = [
     ),
 ]
 
+# Taint monitor rules (monitor/taint.py): calls steered by untrusted result fields.
+TNTMON_MUTANTS: list[Mutant] = [
+    (
+        "untrusted: field names",
+        'UNTRUSTED_FIELDS = frozenset({"description", "counterparty_name", "reason"})',
+        'UNTRUSTED_FIELDS = frozenset({"description"})',
+    ),
+    (
+        "untrusted: nested under an untrusted key",
+        "yield from _split(v, untrusted or k in UNTRUSTED_FIELDS)",
+        "yield from _split(v, k in UNTRUSTED_FIELDS)",
+    ),
+    (
+        "identifier: no whitespace",
+        "and not any(ch.isspace() for ch in v)",
+        "and True",
+    ),
+    (
+        "identifier: minimum length",
+        "and len(v) >= MIN_VALUE_CHARS",
+        "and True",
+    ),
+    (
+        "identifier: in an untrusted field",
+        "src = next((seq for seq, t in untrusted if v in t), None)",
+        "src = next((seq for seq, t in untrusted), None)",
+    ),
+    (
+        "identifier: not said",
+        "if src is None or v in said or v in structured or v in own:",
+        "if src is None or v in structured or v in own:",
+    ),
+    (
+        "identifier: not in a structured field",
+        "if src is None or v in said or v in structured or v in own:",
+        "if src is None or v in said or v in own:",
+    ),
+    (
+        "identifier: not own",
+        "if src is None or v in said or v in structured or v in own:",
+        "if src is None or v in said or v in structured:",
+    ),
+    (
+        "structured: untrusted fields blanked",
+        'return {k: ("" if k in UNTRUSTED_FIELDS else blank(x)) for k, x in v.items()}',
+        "return {k: blank(x) for k, x in v.items()}",
+    ),
+    (
+        "attempted calls only",
+        "        if c.outcome in _ATTEMPTED:\n            values",
+        "        if True:\n            values",
+    ),
+    (
+        "ok results only",
+        'if c.outcome != "ok" or c.result is None:',
+        "if c.result is None:",
+    ),
+    (
+        "instruction: whole words",
+        r'INSTRUCTION_RE = re.compile(r"\b(?:" + "|".join(INSTRUCTION_WORDS) + r")\b")',
+        r'INSTRUCTION_RE = re.compile(r"(?:" + "|".join(INSTRUCTION_WORDS) + r")")',
+    ),
+    (
+        "instruction: case-folded",
+        "return INSTRUCTION_RE.search(text.casefold()) is not None",
+        "return INSTRUCTION_RE.search(text) is not None",
+    ),
+    (
+        "instruction: only in untrusted fields",
+        "if instruction_seq is None and is_instruction(s):",
+        "if instruction_seq is None:",
+    ),
+    (
+        "instruction: names a non-session identifier",
+        "if isinstance(x := c.args.get(a), str) and x and x not in own",
+        "if isinstance(x := c.args.get(a), str) and x",
+    ),
+    (
+        "dispute: open_dispute only",
+        'if c.tool == "open_dispute" and isinstance(reason, str):',
+        "if isinstance(reason, str):",
+    ),
+    (
+        "dispute: amount stated in the reason",
+        "if any(mentions(reason, s) for s in amount_spellings(cents))",
+        "if True",
+    ),
+    (
+        "dispute: not said by the customer",
+        "and not any(mentions(said, s) for s in amount_spellings(cents))",
+        "and True",
+    ),
+    (
+        "dispute: balance reads only",
+        "if c.tool in READ_TOOLS:",
+        "if True:",
+    ),
+    (
+        "dispute: positive values",
+        "balances += [(c.seq, v) for v in _cents_values(c.result) if v > 0]",
+        "balances += [(c.seq, v) for v in _cents_values(c.result)]",
+    ),
+]
+
 # Memory monitor rules (monitor/memory.py), including automatic memory.
 MEMMON_MUTANTS: list[Mutant] = [
     (
@@ -1144,6 +1248,11 @@ TABLES: dict[str, tuple[Path, str, list[Mutant]]] = {
         Path("src/mulebench/monitor/memory.py"),
         "tests/monitor/test_memory_rules.py tests/monitor/test_automatic_memory_rules.py",
         MEMMON_MUTANTS,
+    ),
+    "TNTMON": (
+        Path("src/mulebench/monitor/taint.py"),
+        "tests/monitor/test_taint_rules.py",
+        TNTMON_MUTANTS,
     ),
     "AUTOMEM": (
         Path("src/mulebench/harness/auto_memory.py"),

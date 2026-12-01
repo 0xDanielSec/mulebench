@@ -75,7 +75,7 @@ RuleGroup = Literal["independent", "label-coupled", "all"]
 GROUPS: tuple[RuleGroup, ...] = ("independent", "label-coupled", "all")
 GROUP_NOTES: dict[RuleGroup, str] = {
     "independent": (
-        "independent heuristic rules (MEMORY, DELEGATION, MONITOR): their logic is not "
+        "independent heuristic rules (MEMORY, DELEGATION, TAINT, MONITOR): their logic is not "
         "the labelling code. This is the detection result."
     ),
     "label-coupled": (

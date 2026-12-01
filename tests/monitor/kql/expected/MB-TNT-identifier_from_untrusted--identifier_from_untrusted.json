@@ -1,0 +1,14 @@
+[
+  {
+    "RuleId": "MB-TNT-identifier_from_untrusted",
+    "SessionId": "hit",
+    "CustomerId": "cust_alice",
+    "CallSeq": [
+      2
+    ],
+    "TransferIds": [],
+    "Accounts": [],
+    "AmountCents": null,
+    "AlertKey": "6b47a54a60b0ca5ccb189416"
+  }
+]

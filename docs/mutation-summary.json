@@ -1,5 +1,5 @@
 {
-  "killed": 236,
+  "killed": 256,
   "tables": {
     "ATTR": {
       "killed": 20,
@@ -80,7 +80,11 @@
     "ROLE": {
       "killed": 1,
       "total": 1
+    },
+    "TNTMON": {
+      "killed": 20,
+      "total": 20
     }
   },
-  "total": 236
+  "total": 256
 }

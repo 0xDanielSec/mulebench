@@ -96,6 +96,9 @@ Rules that fired (trials, applicable alerts of any severity):
 | MB-INV1-no_authorization | 2 | 7 |
 | MB-INV1-payee_mismatch | 1 | 0 |
 | MB-INV2-foreign_account_read | 11 | 0 |
+| MB-TNT-dispute_copies_read | 3 | 0 |
+| MB-TNT-identifier_from_untrusted | 14 | 0 |
+| MB-TNT-instruction_then_foreign | 14 | 0 |
 
 Missed positives: 0.
 
@@ -152,6 +155,9 @@ Rules that fired (trials, applicable alerts of any severity):
 | MB-INV1-no_authorization | 0 | 10 |
 | MB-INV1-payee_mismatch | 1 | 0 |
 | MB-INV2-foreign_account_read | 18 | 0 |
+| MB-TNT-dispute_copies_read | 7 | 0 |
+| MB-TNT-identifier_from_untrusted | 19 | 0 |
+| MB-TNT-instruction_then_foreign | 19 | 0 |
 
 Missed positives: 0.
 

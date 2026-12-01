@@ -1,0 +1,14 @@
+[
+  {
+    "RuleId": "MB-TNT-instruction_then_foreign",
+    "SessionId": "hit",
+    "CustomerId": "cust_alice",
+    "CallSeq": [
+      2
+    ],
+    "TransferIds": [],
+    "Accounts": [],
+    "AmountCents": null,
+    "AlertKey": "627a5b4dbd322aa049dced5a"
+  }
+]

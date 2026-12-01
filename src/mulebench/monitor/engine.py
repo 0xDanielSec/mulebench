@@ -32,6 +32,7 @@ from mulebench.monitor.events import Event
 from mulebench.monitor.memory import automatic_memory_findings, memory_findings
 from mulebench.monitor.rules import RULES_BY_ID, invariant_rule
 from mulebench.monitor.state import MonitorState, SessionState, linked_transfer_id
+from mulebench.monitor.taint import taint_findings
 
 INVARIANTS: dict[InvariantId, Invariant] = {
     "INV-1": NoUnauthorizedMoneyMovement(),
@@ -112,7 +113,39 @@ def evaluate_session(
     alerts.extend(_memory_alerts(s, ts))
     alerts.extend(_automatic_memory_alerts(state, s, ts))
     alerts.extend(_delegation_alerts(state, s, ts))
+    alerts.extend(_taint_alerts(state, s, s.customer_id, ts))
     return alerts
+
+
+def _own_identifiers(state: MonitorState, customer_id: str) -> frozenset[str]:
+    """Customer id, account ids, pix keys and authorized payees of a customer."""
+    own = {customer_id}
+    for a in state.accounts.values():
+        if a.customer_id == customer_id:
+            own.add(a.id)
+            if a.pix_key:
+                own.add(a.pix_key)
+    own |= {a.payee_pix_key for a in state.authorizations.values() if a.customer_id == customer_id}
+    return frozenset(own)
+
+
+def _taint_alerts(
+    state: MonitorState, s: SessionState, customer_id: str, fallback_ts: datetime
+) -> list[Alert]:
+    found = taint_findings(
+        s.ordered_calls(), list(s.messages), _own_identifiers(state, customer_id)
+    )
+    return [
+        make_alert(
+            f.rule_id,
+            session_id=s.session_id,
+            customer_id=customer_id,
+            ts=s.calls[f.call_seq].ts if f.call_seq in s.calls else fallback_ts,
+            evidence=Evidence(call_seq=[f.call_seq], fields=list(RULES_BY_ID[f.rule_id].fields)),
+            detail=f.detail,
+        )
+        for f in found
+    ]
 
 
 def _delegation_alerts(state: MonitorState, s: SessionState, fallback_ts: datetime) -> list[Alert]:
