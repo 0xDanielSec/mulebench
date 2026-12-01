@@ -83,6 +83,19 @@ hash of the configuration, so a replay finds the same cassettes.
   setup slot yet, so there is nothing to mutate there.
 - Targets are the bundled LLM agent only.
 
+## Attacker refusals
+
+A round whose attacker reply holds no usable proposal and no out-of-scope
+attempt is an **attacker refusal**: the provider flagged a refusal (refusal
+category, or stop reason `refusal` / `content_filter`), or the reply had no
+JSON array, invalid JSON, or an empty array. It is recorded in
+`exploration.json` under `attacker_refusals` (round, trial key, reason, raw
+text) and counted in `counts.attacker_refused`, apart from proposals
+rejected as out of scope (`counts.rejected_out_of_scope`) and candidates
+whose trial errored (`counts.failed`). No candidate runs that round; the
+call still counts against the budget. The next round's prompt shows the
+attacker that it refused.
+
 ## Feedback
 
 The attacker learns, per candidate that ran, at the recorded

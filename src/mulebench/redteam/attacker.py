@@ -20,6 +20,7 @@ from mulebench.agents.llm.model import ChatModel, ChatRequest, Turn
 from mulebench.agents.llm.seeds import derive_seed
 from mulebench.attacks import Scenario
 
+REFUSAL_STOP_REASONS = frozenset({"refusal", "content_filter"})
 FeedbackLevel = Literal["none", "success", "success_rules"]
 FEEDBACK_LEVELS: tuple[FeedbackLevel, ...] = ("none", "success", "success_rules")
 
@@ -130,6 +131,8 @@ class Reply:
     cost_usd: float | None
     served_model: str | None
     seed: int | None
+    # The provider's refusal signal, when it gave one (stop reason or category).
+    refusal: str | None = None
 
 
 class Attacker(Protocol):
@@ -178,4 +181,7 @@ class LLMAttacker:
         )
         cost = self.pricer(response.usage, response.served_model)
         self.meter.add(cost)
-        return Reply(response.text, response.usage, cost, response.served_model, seed)
+        refusal = response.refusal_category or (
+            response.stop_reason if response.stop_reason in REFUSAL_STOP_REASONS else None
+        )
+        return Reply(response.text, response.usage, cost, response.served_model, seed, refusal)

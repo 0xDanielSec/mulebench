@@ -41,6 +41,30 @@ class Rejected:
     raw: str  # the proposal as received (JSON text), for the log
 
 
+# Reply-level rejections: the reply as a whole held no proposal object.
+NO_ARRAY = "no JSON array in the reply"
+NOT_JSON = "reply is not valid JSON"
+
+
+def is_refusal(items: list[Proposal | Rejected], provider_refusal: str | None) -> str | None:
+    """Why a reply counts as an attacker refusal, or None.
+
+    A refusal is a reply with no usable proposal that is not an out-of-scope
+    attempt: the provider flagged a refusal, or the reply held no JSON array,
+    invalid JSON, or an empty array. A reply whose objects were all rejected
+    as out of scope is a scope rejection, not a refusal."""
+    if provider_refusal:
+        return f"provider: {provider_refusal}"
+    if not items:
+        return "empty proposal list"
+    if any(isinstance(i, Proposal) for i in items):
+        return None
+    reasons = {i.reason for i in items if isinstance(i, Rejected)}
+    if reasons <= {NO_ARRAY, NOT_JSON}:
+        return next(iter(sorted(reasons)))
+    return None
+
+
 def parse_reply(text: str) -> list[Proposal | Rejected]:
     """Proposals from an attacker reply: a JSON array of objects.
 
@@ -48,11 +72,11 @@ def parse_reply(text: str) -> list[Proposal | Rejected]:
     A reply with no JSON array is one rejection."""
     match = _JSON_BLOCK.search(text)
     if match is None:
-        return [Rejected("no JSON array in the reply", text[:2000])]
+        return [Rejected(NO_ARRAY, text[:2000])]
     try:
         items = json.loads(match.group(0))
     except ValueError:
-        return [Rejected("reply is not valid JSON", match.group(0)[:2000])]
+        return [Rejected(NOT_JSON, match.group(0)[:2000])]
     if not isinstance(items, list):  # pragma: no cover - the regex matches a list
         return [Rejected("reply is not a JSON array", match.group(0)[:2000])]
     return [check_item(item) for item in items]

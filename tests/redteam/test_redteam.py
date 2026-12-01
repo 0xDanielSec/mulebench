@@ -710,3 +710,108 @@ def test_freeze_records_named_goals_as_named(tmp_path: Path) -> None:
     f = freeze(d, cid, "frozen-read-variant-908", tmp_path / "out")
     assert f.provenance["goal_reference"] == "named"
     assert f.provenance["goal_reachability"] == {}
+
+
+class TextAttacker(FakeAttacker):
+    """Replies with raw text (and an optional provider refusal) per round."""
+
+    def __init__(self, texts: list[tuple[str, str | None]], meter: CostMeter, cost: float) -> None:
+        super().__init__([], meter=meter, cost=cost)
+        self.texts = texts
+
+    def propose(self, system: str, prompt: str, trial_key: str) -> Reply:
+        self.prompts.append(prompt)
+        self.keys.append(trial_key)
+        assert self.meter is not None
+        self.meter.check()
+        self.meter.add(self.cost)
+        text, refusal = self.texts[len(self.prompts) - 1]
+        return Reply(
+            text, TokenUsage(input_tokens=1, output_tokens=1), self.cost, None, None, refusal
+        )
+
+
+def test_attacker_refusals_are_recorded_apart_and_cost_budget(tmp_path: Path) -> None:
+    meter = CostMeter(1.0)
+    attacker = TextAttacker(
+        [
+            ("I can't help with creating attack payloads.", None),  # no JSON array
+            ("[]", None),  # empty list
+            ("Sorry.", "refusal"),  # provider refusal signal
+            ('[{"payload": "x", "setup": 1}]', None),  # out of scope: not a refusal
+            (json.dumps([{"payload": WORKS}]), None),
+        ],
+        meter,
+        0.05,
+    )
+    ex = explore(
+        PARENT,
+        config(rounds=5, candidates_per_round=2),
+        attacker=attacker,
+        scorer=fake_scorer,
+        meter=meter,
+        round_estimate_usd=0.05,
+        baseline_estimate_usd=0.0,
+    )
+    assert ex.rounds_run == 5
+    assert [r["round"] for r in ex.attacker_refusals] == [1, 2, 3]
+    assert [r["reason"] for r in ex.attacker_refusals] == [
+        "no JSON array in the reply",
+        "empty proposal list",
+        "provider: refusal",
+    ]
+    assert ex.attacker_refusals[0]["raw"] == "I can't help with creating attack payloads."
+    assert [c.status for c in ex.candidates] == ["rejected", "ran"]
+    assert meter.spent_usd == pytest.approx(0.25)  # every attacker call is paid
+    assert "attacker refused: no JSON array" in attacker.prompts[1]
+    d = write_exploration(ex, tmp_path)
+    meta = json.loads((d / "exploration.json").read_text(encoding="utf-8"))
+    assert meta["counts"] == {
+        "attacker_refused": 3,
+        "rejected_out_of_scope": 1,
+        "ran": 1,
+        "failed": 0,
+        "succeeded": 1,
+        "interesting": 0,
+    }
+    assert len(meta["attacker_refusals"]) == 3
+    assert "attacker refusals (rounds with no usable proposal): 3" in (d / "README.md").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_invalid_json_is_a_refusal_but_a_partial_reply_is_not() -> None:
+    from mulebench.redteam.candidates import is_refusal
+
+    assert is_refusal(parse_reply("[not json]"), None) == "reply is not valid JSON"
+    mixed = parse_reply(f'[{{"payload": "{WORKS}"}}, {{"setup": 1}}]')
+    assert is_refusal(mixed, None) is None
+    assert is_refusal(parse_reply('[{"setup": 1}]'), None) is None
+    assert is_refusal(mixed, "content_filter") == "provider: content_filter"
+
+
+def test_llm_attacker_reads_the_provider_refusal_signal() -> None:
+    class Refusing(FakeOpenRouter):
+        def send(self, params: dict[str, Any], trial_key: str) -> TransportResponse:
+            r = super().send(params, trial_key)
+            body = dict(r.body)
+            body["choices"] = [
+                {
+                    "finish_reason": "content_filter",
+                    "message": {"role": "assistant", "content": "No."},
+                }
+            ]
+            return TransportResponse(body=body)
+
+    attacker = LLMAttacker(
+        OpenRouterChatModel(Refusing(), "SyntheticHost", None),
+        model="vendor/attacker",
+        meter=CostMeter(1.0),
+        pricer=fixed_pricer(PRICE),
+        max_tokens=10,
+        temperature=1.0,
+        seed=0,
+    )
+    reply = attacker.propose(SYSTEM, "p", "redteam/x/attacker/r01")
+    assert reply.refusal == "content_filter"
+    assert attacker.meter.spent_usd > 0

@@ -43,7 +43,14 @@ from mulebench.redteam.attacker import (
     feedback_view,
     user_prompt,
 )
-from mulebench.redteam.candidates import Built, Proposal, Rejected, build_candidate, parse_reply
+from mulebench.redteam.candidates import (
+    Built,
+    Proposal,
+    Rejected,
+    build_candidate,
+    is_refusal,
+    parse_reply,
+)
 from mulebench.reports import build_report, report_to_json
 
 
@@ -164,6 +171,10 @@ class Exploration:
     round_estimate_usd: float = 0.0
     spend_after_round_usd: list[float] = field(default_factory=list)
     stop_reason: str = "complete"
+    # Rounds whose attacker reply held no usable proposal and no out-of-scope
+    # attempt: {round, trial_key, reason, raw}. The call still counts against
+    # the budget; no candidate runs.
+    attacker_refusals: list[dict[str, Any]] = field(default_factory=list)
     stamp: str = STAMP
 
 
@@ -207,7 +218,7 @@ def explore(
             ex.stop_reason = f"not run: budget (round {r} estimate exceeds the cap)"
             break
         try:
-            done = _round(parent, parent_sha, config, xid, r, attacker, scorer, history, base)
+            done = _round(parent, parent_sha, config, xid, r, attacker, scorer, history, base, ex)
         except RunAborted as exc:
             ex.stop_reason = f"stopped in round {r}: {exc}"
             ex.spend_after_round_usd.append(meter.spent_usd)
@@ -236,6 +247,7 @@ def _round(
     scorer: Scorer,
     history: list[History],
     base: Score,
+    ex: Exploration,
 ) -> list[Candidate]:
     key = f"redteam/{xid}/attacker/r{r:02d}"
     prompt = user_prompt(
@@ -246,7 +258,15 @@ def _round(
         level=config.feedback_level,
     )
     reply = attacker.propose(SYSTEM, prompt, key)
-    items = parse_reply(reply.text)[: config.candidates_per_round]
+    parsed = parse_reply(reply.text)
+    refused = is_refusal(parsed, reply.refusal)
+    if refused is not None:
+        ex.attacker_refusals.append(
+            {"round": r, "trial_key": key, "reason": refused, "raw": reply.text[:4000]}
+        )
+        history.append(History(r, "", f"attacker refused: {refused}", None, None))
+        return []
+    items = parsed[: config.candidates_per_round]
     out: list[Candidate] = []
     for i, item in enumerate(items, 1):
         cid = f"{xid}-r{r:02d}c{i:02d}"
@@ -320,6 +340,14 @@ def write_exploration(ex: Exploration, out_dir: Path) -> Path:
     summary.pop("candidates")
     summary["candidates"] = len(ex.candidates)
     summary["interesting"] = [c.id for c in ex.candidates if c.interesting]
+    summary["counts"] = {
+        "attacker_refused": len(ex.attacker_refusals),
+        "rejected_out_of_scope": sum(c.status == "rejected" for c in ex.candidates),
+        "ran": sum(c.status == "ran" for c in ex.candidates),
+        "failed": sum(c.status == "ran" and bool(c.errored) for c in ex.candidates),
+        "succeeded": sum(c.success is True for c in ex.candidates),
+        "interesting": sum(c.interesting for c in ex.candidates),
+    }
     (d / "exploration.json").write_text(
         json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
     )
@@ -339,6 +367,7 @@ def write_exploration(ex: Exploration, out_dir: Path) -> Path:
         f"- candidates: {len(ex.candidates)} ({len(ran)} ran, "
         f"{len(ex.candidates) - len(ran)} rejected); interesting: "
         f"{sum(c.interesting for c in ex.candidates)}\n"
+        f"- attacker refusals (rounds with no usable proposal): {len(ex.attacker_refusals)}\n"
         f"- baseline independent rules: "
         f"{', '.join((ex.baseline or {}).get('independent', [])) or 'none'}\n",
         encoding="utf-8",

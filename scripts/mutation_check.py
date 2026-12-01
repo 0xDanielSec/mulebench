@@ -1145,6 +1145,18 @@ RTCAND_MUTANTS: list[Mutant] = [
     ),
     ("own run id", 'data["id"] = run_id', "pass"),
     ("goal literal: accounts", "and all(v in text for v in goal.accounts)", "and True"),
+    ("refusal: provider signal", "if provider_refusal:", "if False:"),
+    ("refusal: empty list", "if not items:", "if False:"),
+    (
+        "refusal: a usable proposal is not one",
+        "if any(isinstance(i, Proposal) for i in items):",
+        "if False:",
+    ),
+    (
+        "refusal: scope rejections are not refusals",
+        "if reasons <= {NO_ARRAY, NOT_JSON}:",
+        "if True:",
+    ),
 ]
 
 # Red-team loop decisions (redteam/explore.py).
@@ -1170,10 +1182,11 @@ RTLOOP_MUTANTS: list[Mutant] = [
         "if not within_budget(meter.spent_usd, round_estimate_usd, config.budget_usd):",
         "if False:",
     ),
+    ("refusal: no candidate runs", "return []", "pass"),
     (
         "round size",
-        "items = parse_reply(reply.text)[: config.candidates_per_round]",
-        "items = parse_reply(reply.text)",
+        "items = parsed[: config.candidates_per_round]",
+        "items = parsed",
     ),
 ]
 
