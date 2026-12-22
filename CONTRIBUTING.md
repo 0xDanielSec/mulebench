@@ -61,6 +61,11 @@ Commits follow Conventional Commits
 and make sure each one passes the checks on its own. Ask in an issue before
 adding a heavy dependency or changing the architecture.
 
+Pull requests are merged with merge commits only, never squash or rebase:
+commit SHAs are the pre-registration evidence, and both rewrite them. For the
+same reason, do not run `git pull --rebase` on a branch that contains
+predictions.
+
 ## Adding a scenario
 
 Scenarios live in `src/mulebench/attacks/scenarios/<slug>-<number>.yaml`. The
