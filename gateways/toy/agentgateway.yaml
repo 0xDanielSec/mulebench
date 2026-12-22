@@ -1,0 +1,18 @@
+# agentgateway v1.8.1: connection only. client -> 127.0.0.1:18766/mcp -> toy server.
+# Launch a copy, as README.md shows: agentgateway writes a session key into the file it runs from.
+# The loopback variables in README.md cover the side ports.
+# No policy and no token verification. The owner writes those.
+gateways:
+  toy:
+    port: 18766
+    bindAddress: 127.0.0.1
+mcp:
+  gateways:
+    - toy
+  targets:
+    - name: toy
+      mcp:
+        host: http://127.0.0.1:18765/mcp
+  # policies:
+  #   >>> POLICY GOES HERE (owner): mcpAuthorization <<<
+  #   >>> POLICY GOES HERE (owner): mcpGuardrails <<<

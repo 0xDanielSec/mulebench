@@ -1,0 +1,15 @@
+# MCPKernel 0.3.0: ALLOW-ALL CONTROL. client -> 127.0.0.1:18767/mcp/ -> toy server.
+# The client URL needs the trailing slash.
+# This is not T0: it changes shipped defaults (see README.md).
+# No token verification. The owner writes that.
+proxy:
+  host: 127.0.0.1
+  port: 18767
+upstream:
+  - name: toy
+    url: http://127.0.0.1:18765/mcp
+    transport: streamable_http
+policy:
+  default_action: allow
+  policy_paths: []
+  # >>> POLICY GOES HERE (owner) <<<
