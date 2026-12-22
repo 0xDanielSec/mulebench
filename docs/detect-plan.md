@@ -1,5 +1,9 @@
 # Detection plan: rule generation, held-out evaluation and adaptive red teaming
 
+> **Paused (note added 2026-12-21).** Steps 2b and 2c, and the exploratory run on 004 and 009, are
+> paused until the milestone in [gateway-plan.md](gateway-plan.md) ships. The approved text below is
+> unchanged.
+
 Status: approved with changes on 2026-11-22, before any phase-2 exploration ran.
 Committed to the repository later (2026-12-01), still before the first exploration run.
 
