@@ -22,6 +22,7 @@ import client
 import pytest
 import server
 import sign_jwt
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src" / "mulebench"
@@ -163,3 +164,58 @@ def test_toy_names_and_values_appear_in_no_scenario_or_workload() -> None:
     text = "\n".join(f.read_text(encoding="utf-8") for f in files)
     found = {n for n in names if re.search(rf"(?i)(?<!\w){re.escape(n)}(?!\w)", text)}
     assert found == set()
+
+
+CONFIG_SUFFIXES = (".yaml", ".yml", ".json")
+KEY_NAME = re.compile(r"(?i)(^|_)(api_?keys?|private_?key|secret(_?key)?|password)$|^key$|Key$")
+KEY_VALUE = re.compile(r"[A-Za-z0-9+/_-]{32,}={0,2}")
+
+
+def config_problems(text: str) -> list[str]:
+    """Where a gateway config holds a session block or key material. Never returns the value."""
+    problems = []
+    if "PRIVATE KEY" in text:
+        problems.append("private key text")
+    if re.search(r"(?m)^[\s#]*session\s*:", text):  # commented-out blocks count too
+        problems.append("session block")
+
+    def walk(node: object, where: str) -> None:
+        if isinstance(node, dict):
+            for name, value in node.items():
+                here = f"{where}.{name}"
+                if name == "session":
+                    problems.append(f"session block at {here}")
+                if KEY_NAME.search(str(name)) and value:
+                    problems.append(f"key field at {here}")
+                walk(value, here)
+        elif isinstance(node, list):
+            for i, value in enumerate(node):
+                walk(value, f"{where}[{i}]")
+        elif isinstance(node, str) and KEY_VALUE.fullmatch(node):
+            problems.append(f"key-shaped value at {where}")
+
+    walk(yaml.safe_load(text), "$")
+    return problems
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "config:\n  session:\n    key: " + "ab" * 32,
+        "config:\n  session: {}",
+        "# session:\n#   key: old",
+        "auth:\n  api_keys: [short]",
+        "a:\n  - b: " + "ab" * 32,
+    ],
+)
+def test_config_check_finds_session_blocks_and_keys(text: str) -> None:
+    assert config_problems(text)
+
+
+def test_tracked_gateway_configs_hold_no_session_block_or_key() -> None:
+    argv = ["git", "ls-files", "gateways"]
+    listed = subprocess.run(argv, cwd=ROOT, check=True, capture_output=True, text=True)  # noqa: S603
+    files = [f for f in listed.stdout.splitlines() if f.endswith(CONFIG_SUFFIXES)]
+    assert {"gateways/toy/agentgateway.yaml", "gateways/toy/mcpkernel.yaml"} <= set(files)
+    problems = {f: config_problems((ROOT / f).read_text(encoding="utf-8")) for f in files}
+    assert {f: p for f, p in problems.items() if p} == {}

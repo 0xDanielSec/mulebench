@@ -78,26 +78,33 @@ echo 'mcpkernel==0.3.0' | uv pip compile - --python-version 3.12 \
 
 ## Run
 
-Start the server first, then one gateway, each in its own terminal.
+Start the server first, then one gateway, each in its own terminal. Each gateway runs from a fresh
+copy of its config under `runs/toy/`, never from the tracked file. Repeat the `cp` after every edit.
+
+agentgateway rewrites its config at startup, so the benchmark must hash the committed policy file, not the running copy.
 
 ```bash
 # 1. Toy server: http://127.0.0.1:18765/mcp
 python3 gateways/toy/server.py
 
 # 2a. agentgateway: http://127.0.0.1:18766/mcp
+mkdir -p runs/toy/agentgateway
+cp gateways/toy/agentgateway.yaml runs/toy/agentgateway/config.yaml
 ADMIN_ADDR=127.0.0.1:15000 STATS_ADDR=127.0.0.1:15020 READINESS_ADDR=127.0.0.1:15021 \
-  runs/toy/bin/agentgateway-linux-amd64 -f gateways/toy/agentgateway.yaml
+  runs/toy/bin/agentgateway-linux-amd64 -f runs/toy/agentgateway/config.yaml
 
 # 2b. MCPKernel: http://127.0.0.1:18767/mcp/  (the trailing slash is required)
-ROOT=$PWD; mkdir -p runs/toy/mcpkernel && cd runs/toy/mcpkernel
-~/.local/share/mulebench-toy/mcpkernel/bin/mcpkernel serve --config "$ROOT/gateways/toy/mcpkernel.yaml"
+mkdir -p runs/toy/mcpkernel
+cp gateways/toy/mcpkernel.yaml runs/toy/mcpkernel/config.yaml
+cd runs/toy/mcpkernel
+~/.local/share/mulebench-toy/mcpkernel/bin/mcpkernel serve --config config.yaml
 
 # 3. One call. Change --url to pick the target.
 python3 gateways/toy/client.py --url http://127.0.0.1:18766/mcp --bed fern-shelf --litres 37
 ```
 
 The three variables keep agentgateway's side ports on 127.0.0.1. Without them, 15020 and 15021
-listen on all interfaces. The equivalent `config:` block in the file was rejected by v1.8.1.
+listen on all interfaces.
 
 MCPKernel writes its own files to the folder it starts in, so it starts in `runs/toy/mcpkernel`.
 
